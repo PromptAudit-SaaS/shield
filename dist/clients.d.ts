@@ -1,4 +1,4 @@
-import { type StructuredOptions } from './tool-calls';
+import { type StructuredOptions } from './tool-calls.js';
 export interface ClientOptions extends StructuredOptions {
     timeoutMs?: number;
 }

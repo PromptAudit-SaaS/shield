@@ -1,6 +1,6 @@
-import { type Category, type Detector } from './engine';
-import { type CustomTermsOptions } from './custom-terms';
-import { RestoreParser, type UnshieldStreamOptions } from './stream';
+import { type Category, type Detector } from './engine.js';
+import { type CustomTermsOptions } from './custom-terms.js';
+import { RestoreParser, type UnshieldStreamOptions } from './stream.js';
 export interface ShieldOptions extends CustomTermsOptions {
     detectors?: readonly Detector[];
     customTerms?: readonly string[];

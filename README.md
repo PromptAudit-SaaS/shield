@@ -1,27 +1,158 @@
-# @promptaudit/shield
+# PromptAudit Shield
 
-![PromptAudit Shield – local text masking](./assets/banner.png)
+![PromptAudit Shield – local text masking](https://raw.githubusercontent.com/PromptAudit-SaaS/shield/main/assets/banner.png)
 
-**Mask personal data and known secret patterns locally. Restore placeholders in responses, including across text chunks.**
+**Mask personal data and secrets inside your own program before text reaches an AI model, and put the originals back in the reply.**
 
-MIT · TypeScript · zero runtime dependencies · no network calls or telemetry in the package
+An open-source TypeScript library. It runs in your process, has zero runtime dependencies and opens no network connections.
+
+`@promptaudit/shield` · MIT · TypeScript types included · ESM and CommonJS · on [npm](https://www.npmjs.com/package/@promptaudit/shield) · [release status](#release-status)
+
+## See it work
+
+```ts
+import { shield, unshield } from '@promptaudit/shield';
+
+const { masked, map } = shield(notes);
+```
+
+Before, `notes`:
+
+```text
+Customer: Ms Jane Miller, jane.miller@example.com, +41 44 668 18 00
+IBAN: GB82 WEST 1234 5698 7654 32
+Card: 4242 4242 4242 4242
+DATABASE_URL=postgres://app:fictional-password@db.example.com:5432/crm
+OPENAI_API_KEY=sk-proj-FICTIONALfictionalFICTIONALfictional1234567890abcd
+```
+
+After, `masked`:
+
+```text
+Customer: Ms [NAME_1], [EMAIL_1], [PHONE_1]
+IBAN: [IBAN_1]
+Card: [CREDIT_CARD_1]
+DATABASE_URL=[DATABASE_URL_1]
+OPENAI_API_KEY=[SECRET_1]
+```
+
+And back, on your side only:
+
+```ts
+unshield('Send the offer to [NAME_1] at [EMAIL_1].', map);
+// 'Send the offer to Jane Miller at jane.miller@example.com.'
+```
+
+All values are fictional. Values the patterns do not recognise stay as they are, so review the result before you send it anywhere.
+
+## Quick start
+
+**1. Install**
 
 ```bash
 npm install @promptaudit/shield
 ```
 
+**2. Mask a chat request, restore the reply**
+
 ```ts
 import { shieldMessages } from '@promptaudit/shield';
 
 const session = shieldMessages([
-  { role: 'user', content: 'Contact: fictional@example.invalid' },
+  { role: 'system', content: 'You are a helpful assistant.' },
+  { role: 'user', content: 'Draft a reminder for Ms Jane Miller, jane.miller@example.com, IBAN GB82 WEST 1234 5698 7654 32.' },
 ]);
-console.log(session.messages); // content: 'Contact: [EMAIL_1]'
-console.log(session.restore('Reply for [EMAIL_1]')); // local original
-session.clear();
+// session.messages[1].content:
+// 'Draft a reminder for Ms [NAME_1], [EMAIL_1], IBAN [IBAN_1].'
+
+try {
+  // client: your own, separately installed SDK client with your own key.
+  const response = await client.chat.completions.create({ model, messages: session.messages });
+  const answer = session.restore(response.choices[0]?.message.content ?? '');
+  // answer contains the originals again. Decide who may see it.
+} finally {
+  session.clear();
+}
 ```
 
-The data is fictional. An empty match list does not prove that text contains no secrets.
+The masking and restoring lines are checked in this package's tests (`src/readme.test.ts`); the model call in the middle is your code and your provider. Shield never opens a connection.
+
+**3. Mask a JSON payload** (0.2.0 or later)
+
+```ts
+import { shieldJson } from '@promptaudit/shield';
+
+const session = shieldJson(`{
+  "customer": "Ms Jane Miller",
+  "email": "jane.miller@example.com",
+  "iban": "GB82 WEST 1234 5698 7654 32",
+  "amount": 1250.00,
+  "invoice": 20260117
+}`);
+```
+
+`session.json`:
+
+```json
+{
+  "customer": "Ms [NAME_1]",
+  "email": "[EMAIL_1]",
+  "iban": "[IBAN_1]",
+  "amount": 1250.00,
+  "invoice": 20260117
+}
+```
+
+Keys, numbers such as `1250.00` and the whitespace are untouched. `session.restore(json)` puts originals back into a JSON reply, `session.restoreText(text)` into a plain-text reply. See [JSON](#json).
+
+## Which function for which job
+
+| You have | Use | You get back |
+|---|---|---|
+| One piece of text | `shield(text)` and `unshield(text, map)` | Masked text and a map you keep |
+| Chat messages for a model | `shieldMessages(messages)` | Masked copies, `restore`, a restore stream, `clear` |
+| JSON as text: a payload, a log line, a tool argument | `shieldJson(json)` | Masked JSON text with keys and numbers unchanged |
+| A plain JavaScript object | `shieldStructured(value)` | A masked copy of the object |
+| Tool calls from OpenAI or Anthropic | `shieldToolCalls(calls)` | Masked arguments; IDs and names preserved |
+| A streamed reply | `createUnshieldStream(map)` or `createUnshieldSseStream(map, options)` | Restored text, also when a placeholder is split across chunks |
+| An OpenAI or Anthropic SDK client | `wrapOpenAI(client)` or `wrapAnthropic(client)` | A deliberately small wrapper around chat calls, not a full drop-in |
+
+Looking for something that needs no code? [`@promptaudit/mcp`](https://github.com/PromptAudit-SaaS/mcp) is a ready-to-run command-line tool and MCP server for Cursor, Windsurf, Claude Desktop and Claude Code, built on this library.
+
+## What it recognises
+
+- **Secrets:** OpenAI, Anthropic, AWS, GitHub and Slack key formats, private-key blocks, JWTs, Bearer values, database and message-broker URLs with credentials, typical `.env` password, secret and token assignments
+- **Personal and payment data:** email addresses, phone numbers in international `+` notation, names after English titles, IBAN for any country code, payment cards, US SSN, ABA routing numbers
+- **Checked, not guessed:** IBAN (mod-97), payment cards (Luhn) and ABA routing are masked only when the checksum passes; US SSNs follow the structural rules
+- **Your own terms:** up to 1,000 project names or identifiers per call
+
+This is pattern matching, not language understanding. Details and gaps: [Recognised patterns and limits](#recognised-patterns-and-limits).
+
+## What it does not do
+
+Shield masks the text you pass to it and nothing else. It does not intercept `fetch`, SDK calls or prompts on its own; your code decides what reaches a model. Restoring returns originals to whoever calls it. An empty match list does not prove that a text contains no secrets.
+
+No registration, telemetry or licence checks. No proprietary platform modules.
+
+## Open source and the PromptAudit platform
+
+This package is MIT-licensed and complete on its own. It needs no account and contacts no PromptAudit service.
+
+[PromptAudit](https://promptaudit.ch) is a separate, proprietary Swiss platform for encrypted document exchange and for audit evidence of AI use in organisations. None of its code is part of this package, and the package does not unlock, require or report to it.
+
+## Contents
+
+- [Data flow and trust boundary](#data-flow-and-trust-boundary)
+- [Text and chat messages](#text-and-chat-messages)
+- [JSON](#json)
+- [Custom terms and structured values](#custom-terms-and-structured-values)
+- [Provider wrappers](#provider-wrappers-an-explicitly-bounded-interface)
+- [Text streaming](#text-streaming)
+- [Raw SSE](#raw-sse)
+- [Recognised patterns and limits](#recognised-patterns-and-limits)
+- [Release status](#release-status)
+- [Development and testing](#development-and-testing)
+- [Contributing and related tools](#contributing-and-related-tools)
 
 ## Data flow and trust boundary
 
@@ -44,12 +175,33 @@ The package sends nothing itself. **Your code decides** what reaches a model and
 | `unshield(text, map)` | Local restoration of known placeholders |
 | `withShield(prompt, call)` | Mask → caller's own request → restore locally |
 | `shieldMessages(messages, detectorsOrOptions?)` | New messages, shared category counts, `restore`, `createRestoreStream`, `clear` |
+| `shieldJson(json, options?)` | Masked JSON text, `restore`, `restoreText`, `clear`; see [JSON](#json) |
 | `createUnshieldStream(map, options?)` | Web Streams pair for text chunks |
 | `createUnshieldSseStream(map, options)` | Bounded Web Streams pair for explicitly selected OpenAI/Anthropic SSE formats |
 
 `shieldMessages` copies messages and text blocks without mutating input and uses a separate mapping per call. The same detected string gets the same placeholder within that call; existing input placeholders are reserved. `counts` counts unique detected values, not every occurrence.
 
 Supported: `content: string`, `content: null` and plain `{ type: 'text', text: string }` blocks. **Images, files, tool calls and tool results are rejected**, not silently forwarded as protected. Metadata such as `name` is copied unchanged and is not masked. Anthropic system text outside `messages` and Gemini `contents` are not covered by this function. Vercel UI messages using `parts` instead of `content` require explicit conversion.
+
+## JSON
+
+`shieldJson(json, options?)` takes serialized JSON **text** and returns `{ json, counts, restore, restoreText, clear }`. Added in 0.2.0.
+
+```ts
+import { shieldJson } from '@promptaudit/shield';
+const session = shieldJson('{"to":"fictional@example.invalid","limit":10}');
+session.json;                                    // '{"to":"[EMAIL_1]","limit":10}'
+session.restore('{"sent":"[EMAIL_1]"}');         // '{"sent":"fictional@example.invalid"}'
+session.restoreText('Sent to [EMAIL_1].');       // 'Sent to fictional@example.invalid.'
+session.clear();
+```
+
+- Only string **values** are masked. **Keys are never masked** and may themselves contain sensitive information; review them before forwarding.
+- The text is rewritten inside string values only, without a parse/stringify round trip: keys, duplicate keys, number lexemes (`1250.00`, `1e3`, integers beyond 2^53) and whitespace are preserved. A string value is rewritten when it contains a match or when normalization changes it (zero-width characters removed, full-width characters folded).
+- The same detected value gets the same placeholder across the whole document. Placeholder-like text already present, in values or keys, is reserved and never reissued. `counts` counts unique values.
+- `restore` accepts valid JSON only, which may have a different shape than the input, and re-escapes originals containing quotes, backslashes or line breaks. Keys and unknown placeholders stay as they are. `restoreText` is for plain text.
+- **Invalid or truncated JSON, non-string input and exceeded limits are refused**, never passed through as supposedly masked. Limits: 524,288 UTF-16 code units of input, depth 64 by default (up to 128), 50,000 strings, 1,048,576 units of restore input and 2,097,152 units of restored output, checked before the result is assembled. A document near the input limit that consists mostly of strings can be refused earlier.
+- `shieldJson` is for JSON you hold as text. For a JavaScript object use `shieldStructured`; for provider tool calls use `shieldToolCalls`.
 
 ## Custom terms and structured values
 
@@ -99,25 +251,6 @@ Mappings and text channels are isolated per request. Completion, errors and earl
 
 Compatibility tests use the actually installed SDKs **OpenAI 7.65.0 and Anthropic 1.14.0** with local fetch responses. This checks their serialization/streaming, **not real model calls, model behaviour or every SDK version**. The SDKs are development dependencies only and are not bundled into the runtime package.
 
-## Example: OpenAI chat with your own SDK
-
-```ts
-import { shieldMessages } from '@promptaudit/shield';
-// client is your separately installed and configured OpenAI client.
-const session = shieldMessages([{ role: 'user' as const, content: 'Email fictional@example.invalid' }]);
-try {
-  const response = await client.chat.completions.create({
-    model: configuredModel, messages: session.messages,
-  });
-  const localAnswer = session.restore(response.choices[0]?.message.content ?? '');
-  // localAnswer contains originals again. Review recipients before sharing.
-} finally {
-  session.clear();
-}
-```
-
-This is an integration pattern, not an executed external model call. The developer selects the SDK and model. Other providers require review of their specific message types before integration.
-
 ## Text streaming
 
 A placeholder may arrive across chunks: `[` → `IB` → `AN_1]`. Restoration checks **exact keys in the local mapping**, not just category names. Unknown tokens, Markdown brackets and incomplete tokens remain unchanged. Backpressure is passed through native Web Streams.
@@ -159,7 +292,7 @@ The parser preserves SSE comments, `event`, `id`, `retry`, multiline `data` fiel
 
 Default limits: **65,536 UTF-16 code units per event, 32 active text channels**; configurable up to 1,048,576 and 128 respectively. Invalid UTF-8, malformed JSON and exceeded limits produce an error rather than silent text loss. Metadata and non-text payloads are not masked. No fetch interception or automatic prompt interception.
 
-## Detection and limits
+## Recognised patterns and limits
 
 IBAN (Mod-97); cards (Luhn plus supported prefixes); US SSN structural rules; ABA routing checksum with a keyword; email; international phone numbers; names following supported English titles; known API-key patterns/JWT; PEM private keys; credential-bearing database URLs; `.env` secret patterns; Bearer values.
 
@@ -169,7 +302,15 @@ IBAN (Mod-97); cards (Luhn plus supported prefixes); US SSN structural rules; AB
 - Normalization removes zero-width characters and folds full-width characters; restoration returns normalized matched values, **not byte-identical originals**.
 - No NER models, independent certification, DLP guarantee, encrypted storage or audit logs. NLP systems address different detection tasks; no Presidio speed/size comparison has been measured here.
 
-## Reproducible local checks
+## Release status
+
+Versions reach npm only through a GitHub release whose tag equals the version in `package.json`; the publish workflow runs the type check, the tests, the build, a dependency audit and a check of the actual package contents first. `npm view @promptaudit/shield version` shows what is live. `shieldJson` is part of 0.2.0; earlier versions do not have it.
+
+0.2.0 also corrects the shipped type declarations: up to 0.1.2, TypeScript projects using `moduleResolution` `node16` or `nodenext` received every exported type as `any` without an error. Runtime behaviour was not affected.
+
+Provider SDK tests use local fixtures, not real model calls. An independent security review has not been carried out. Open acceptance work is tracked in the repository's [issues](https://github.com/PromptAudit-SaaS/shield/issues).
+
+## Development and testing
 
 From the source repository with Bun:
 
@@ -186,8 +327,6 @@ References: [Web Streams](https://streams.spec.whatwg.org/), [SSE](https://html.
 
 ## Contributing and related tools
 
-Fictional counterexamples and reproducible regression tests are welcome. Do not include real keys or personal data in issues or pull requests. Review API compatibility, abort paths and package contents before publishing.
+Fictional counterexamples and reproducible regression tests are welcome. Do not include real keys or personal data in issues or pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
-The separate [MCP adapter](https://github.com/PromptAudit-SaaS/mcp) uses the local engine. Its tools are `mask_text`, `scan_text`, `restore_text`, `mask_json` and `restore_json`; it does not automatically intercept arbitrary client input. The adapter can scan a Git diff explicitly piped into its CLI. An automatic pre-commit hook and SARIF are **not implemented** here.
-
-[PromptAudit](https://promptaudit.ch) separately develops data-protection/vault and AI-audit features; these proprietary modules are not part of this MIT package.
+[`@promptaudit/mcp`](https://github.com/PromptAudit-SaaS/mcp) wraps this library as a command-line tool and a local MCP server: masking and scanning of text, JSON and named project files, and a staged-changes check for Git. It processes only what is explicitly passed to it; its README describes the tools and their limits.

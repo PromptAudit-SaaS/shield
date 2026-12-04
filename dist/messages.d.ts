@@ -1,6 +1,6 @@
-import { type Detector } from './engine';
-import type { UnshieldStreamOptions } from './stream';
-import { type ShieldOptions, type MaskCategory } from './session';
+import { type Detector } from './engine.js';
+import type { UnshieldStreamOptions } from './stream.js';
+import { type ShieldOptions, type MaskCategory } from './session.js';
 export interface ChatMessageLike {
     role: string;
     content: string | readonly unknown[] | null;

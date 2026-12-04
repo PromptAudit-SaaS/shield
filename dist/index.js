@@ -805,6 +805,63 @@ function shieldToolCalls(calls, options = {}) {
     throw error;
   }
 }
+// src/json.ts
+var JSON_LIMITS = { input: 524288, restoreInput: 1048576, restored: 2097152 };
+var PLACEHOLDER = /\[[A-Z_]+_\d+\]/g;
+function shieldJson(raw, options = {}) {
+  if (typeof raw !== "string")
+    throw new TypeError("Expected serialized JSON text.");
+  if (raw.length > JSON_LIMITS.input)
+    throw new RangeError("JSON text limit exceeded.");
+  const values = [];
+  transformSerializedJson(raw, (value) => {
+    values.push(value);
+    return value;
+  }, options);
+  const session = createMaskSession([...values, raw], options);
+  let json;
+  try {
+    json = transformSerializedJson(raw, session.mask, options);
+  } catch (error) {
+    session.clear();
+    throw error;
+  }
+  const bounded = (text, budget, escaped, sizes) => {
+    for (const match of text.matchAll(PLACEHOLDER)) {
+      const key = match[0];
+      let size = sizes.get(key);
+      if (size === undefined) {
+        const original = session.restore(key);
+        size = (escaped ? JSON.stringify(original).length - 2 : original.length) - key.length;
+        sizes.set(key, size);
+      }
+      budget.used += size;
+      if (budget.used > JSON_LIMITS.restored)
+        throw new RangeError("Restored output limit exceeded.");
+    }
+    return session.restore(text);
+  };
+  return {
+    json,
+    counts: session.counts,
+    restore(masked) {
+      if (typeof masked !== "string")
+        throw new TypeError("Expected serialized JSON text.");
+      if (masked.length > JSON_LIMITS.restoreInput)
+        throw new RangeError("JSON text limit exceeded.");
+      const budget = { used: masked.length }, sizes = new Map;
+      return transformSerializedJson(masked, (value) => bounded(value, budget, true, sizes), options);
+    },
+    restoreText(text) {
+      if (typeof text !== "string")
+        throw new TypeError("Expected text.");
+      if (text.length > JSON_LIMITS.restoreInput)
+        throw new RangeError("Text limit exceeded.");
+      return bounded(text, { used: text.length }, false, new Map);
+    },
+    clear: session.clear
+  };
+}
 // src/clients.ts
 function record(value) {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -1043,6 +1100,7 @@ function wrapAnthropic(client, options = {}) {
 export {
   CustomTermMatcher,
   DEFAULT_DETECTORS,
+  JSON_LIMITS,
   createUnshieldSseStream,
   createUnshieldStream,
   isCardNumber,
@@ -1052,6 +1110,7 @@ export {
   isValidSsn,
   normalize,
   shield2 as shield,
+  shieldJson,
   shieldMessages,
   shieldStructured,
   shieldToolCalls,

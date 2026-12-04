@@ -1,4 +1,4 @@
-import { type ShieldOptions } from './session';
+import { type ShieldOptions } from './session.js';
 export interface StructuredOptions extends ShieldOptions {
     maxDepth?: number;
     maxNodes?: number;
@@ -11,7 +11,7 @@ export declare function shieldStructured(value: unknown, options?: StructuredOpt
     data: unknown;
     restore: (text: string) => string;
     clear: () => void;
-    counts: Partial<Record<import("./session").MaskCategory, number>>;
+    counts: Partial<Record<import("./session.js").MaskCategory, number>>;
 };
 /** Preserve tool IDs/names; rewrite only explicitly supported payload fields. */
 export declare function transformToolCalls(calls: unknown, transform: (text: string) => string, options?: StructuredOptions): unknown;
@@ -19,5 +19,5 @@ export declare function shieldToolCalls(calls: unknown, options?: StructuredOpti
     data: unknown;
     restore: (text: string) => string;
     clear: () => void;
-    counts: Partial<Record<import("./session").MaskCategory, number>>;
+    counts: Partial<Record<import("./session.js").MaskCategory, number>>;
 };

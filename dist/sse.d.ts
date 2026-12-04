@@ -1,4 +1,4 @@
-import { type UnshieldStreamOptions } from './stream';
+import { type UnshieldStreamOptions } from './stream.js';
 export interface SseUnshieldOptions extends UnshieldStreamOptions {
     /** Explicit wire format; not a universal SDK interceptor. */
     provider: 'openai' | 'anthropic';
