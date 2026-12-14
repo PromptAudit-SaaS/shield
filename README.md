@@ -8,6 +8,8 @@ An open-source TypeScript library. It runs in your process, has zero runtime dep
 
 `@promptaudit/shield` · MIT · TypeScript types included · ESM and CommonJS · on [npm](https://www.npmjs.com/package/@promptaudit/shield) · [release status](#release-status)
 
+[LangChain local example](https://github.com/PromptAudit-SaaS/shield/tree/main/examples) · [Open source and organisational requirements](#open-source-and-the-promptaudit-platform)
+
 ## See it work
 
 ```ts
@@ -139,6 +141,20 @@ No registration, telemetry or licence checks. No proprietary platform modules.
 This package is MIT-licensed and complete on its own. It needs no account and contacts no PromptAudit service.
 
 [PromptAudit](https://promptaudit.ch) is a separate, proprietary Swiss platform for encrypted document exchange and for audit evidence of AI use in organisations. None of its code is part of this package, and the package does not unlock, require or report to it.
+
+### From a local workflow to an organisational requirement
+
+Start with the MIT tool when you need an explicit, application-controlled masking step. If your organisation also needs browser workflows, encrypted document exchange or evidence of captured AI use, review the separate platform rather than assuming this package provides those capabilities:
+
+| Requirement | Where to evaluate it | Boundary |
+|---|---|---|
+| Local text, chat or JSON preparation; explicit files through the separate CLI | This library and the [MCP/CLI tool](https://github.com/PromptAudit-SaaS/mcp) | Pattern coverage only; no automatic interception or compliance guarantee |
+| Recognised-data masking in supported browser AI workflows | [PromptAudit Guard](https://promptaudit.ch/anleitung) | Browser/tool coverage and detection limits apply; this MIT package is not the Guard |
+| Prepare masked input and restore a reply locally | [AI automation workflow](https://promptaudit.ch/ki-gateway) | Review unrecognised values before forwarding; not a universal model integration |
+| Encrypted incoming and outgoing document exchange | [SecureDrop](https://promptaudit.ch/securedrop) and [SecureSend](https://promptaudit.ch/securesend) | Separate products and access requirements; not supplied by this package |
+| Review requirements for captured AI-use evidence | [Organisational evaluation](https://promptaudit.ch/demo-anfrage) | Integrity evidence does not prove detection completeness, absence of disclosure or legal compliance |
+
+Using or contributing to the open-source tools does not require a platform account, paid subscription or sales contact. The platform does not receive your package inputs or local mappings. International teams can evaluate the MIT tools independently; platform availability, contracts and deployment suitability require a separate assessment.
 
 ## Contents
 
