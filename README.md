@@ -1,5 +1,9 @@
 # PromptAudit Shield
 
+[![GitHub stars](https://img.shields.io/github/stars/PromptAudit-SaaS/shield?style=flat&label=GitHub%20stars)](https://github.com/PromptAudit-SaaS/shield)
+
+[See the before/after](#see-it-work) · [Quick start](#quick-start) · [Report a fictional counterexample](https://github.com/PromptAudit-SaaS/shield/issues)
+
 ![PromptAudit Shield – local text masking](https://raw.githubusercontent.com/PromptAudit-SaaS/shield/main/assets/banner.png)
 
 **Mask personal data and secrets inside your own program before text reaches an AI model, and put the originals back in the reply.**
@@ -346,3 +350,9 @@ References: [Web Streams](https://streams.spec.whatwg.org/), [SSE](https://html.
 Fictional counterexamples and reproducible regression tests are welcome. Do not include real keys or personal data in issues or pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 [`@promptaudit/mcp`](https://github.com/PromptAudit-SaaS/mcp) wraps this library as a command-line tool and a local MCP server: masking and scanning of text, JSON and named project files, and a staged-changes check for Git. It processes only what is explicitly passed to it; its README describes the tools and their limits.
+
+## Support and feedback
+
+If PromptAudit Shield is useful to you, consider [starring the repository](https://github.com/PromptAudit-SaaS/shield) as a bookmark or a sign of support. No star is required to use the MIT-licensed tool.
+
+Reproducible examples and honest feedback are welcome: [open an issue](https://github.com/PromptAudit-SaaS/shield/issues) with fictional inputs, the version used, expected behaviour and actual output. Do not include real secrets or personal data. A download is a package retrieval, not evidence of a unique user or a successful run.
