@@ -27,7 +27,7 @@
     "typecheck": "bunx --package @typescript/native-preview@7.0.0-dev.20260707.2 tsgo -p tsconfig.json --noEmit",
     "bench": "bun scripts/bench.ts",
     "test": "bun test",
-    "prepublishOnly": "bun run build && bun test"
+    "prepublishOnly": "bun run build && bun test src"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.17.0",
