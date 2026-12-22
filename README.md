@@ -14,7 +14,6 @@ An open-source TypeScript library. It runs in your process, has zero runtime dep
 
 *Drawn from a real run of the library on the fictional example below (`scripts/render-demo.py`). The same text is printed in [See it work](#see-it-work).*
 
-
 `@promptaudit/shield` · MIT · TypeScript types included · ESM and CommonJS · on [npm](https://www.npmjs.com/package/@promptaudit/shield) · [release status](#release-status)
 
 [LangChain local example](https://github.com/PromptAudit-SaaS/shield/tree/main/examples) · [Open source and organisational requirements](#open-source-and-the-promptaudit-platform)
@@ -132,7 +131,7 @@ Looking for something that needs no code? [`@promptaudit/mcp`](https://github.co
 
 ## What it recognises
 
-- **Secrets:** OpenAI, Anthropic, AWS, GitHub and Slack key formats, private-key blocks, JWTs, Bearer values, database and message-broker URLs with credentials, typical `.env` password, secret and token assignments
+- **Secrets:** OpenAI, Anthropic, AWS, GitHub and Slack key formats, private-key blocks, JWTs, Bearer values, database and message-broker URLs with credentials, typical `.env` password, secret and token assignments, including quoted values that continue over several lines
 - **Personal and payment data:** email addresses, phone numbers in international `+` notation, names after English titles, IBAN for any country code, payment cards, US SSN, ABA routing numbers
 - **Checked, not guessed:** IBAN (mod-97), payment cards (Luhn) and ABA routing are masked only when the checksum passes; US SSNs follow the structural rules
 - **Your own terms:** up to 1,000 project names or identifiers per call
@@ -323,13 +322,14 @@ IBAN (Mod-97); cards (Luhn plus supported prefixes); US SSN structural rules; AB
 
 - US SSN rules are structural checks, **not a checksum or identity verification**.
 - No built-in entropy check. `.env` matches are pattern recognition, not proof of real credentials.
+- A quoted `.env` value over several lines is masked as one value when its closing quote follows within 16,384 characters (0.2.1 or later). Without a closing quote, or in 0.2.0 and earlier, only the first line is masked and the following lines stay readable. Unquoted continuation lines and backtick quotes are not recognised.
 - Free-form addresses, names without a supported title, medical terms and unknown secret formats may remain undetected. False positives are possible, even with valid checksums.
 - Normalization removes zero-width characters and folds full-width characters; restoration returns normalized matched values, **not byte-identical originals**.
 - No NER models, independent certification, DLP guarantee, encrypted storage or audit logs. NLP systems address different detection tasks; no Presidio speed/size comparison has been measured here.
 
 ## Release status
 
-Versions reach npm only through a GitHub release whose tag equals the version in `package.json`; the publish workflow runs the type check, the tests, the build, a dependency audit and a check of the actual package contents first. `npm view @promptaudit/shield version` shows what is live. `shieldJson` is part of 0.2.0; earlier versions do not have it.
+Versions reach npm only through a GitHub release whose tag equals the version in `package.json`; the publish workflow runs the type check, the tests, the build, a dependency audit and a check of the actual package contents first. `npm view @promptaudit/shield version` shows what is live. `shieldJson` is part of 0.2.0; earlier versions do not have it. 0.2.1 adds masking of quoted `.env` values that continue over several lines.
 
 0.2.0 also corrects the shipped type declarations: up to 0.1.2, TypeScript projects using `moduleResolution` `node16` or `nodenext` received every exported type as `any` without an error. Runtime behaviour was not affected.
 

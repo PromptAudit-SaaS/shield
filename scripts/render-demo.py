@@ -54,41 +54,65 @@ if len(before) != len(after):
     sys.exit("Before and after must have the same number of lines.")
 
 # ---------------------------------------------------------------- drawing
-W, H = 1200, 660
+# Large type on a narrow canvas: GitHub scales the picture to the screen width, so on a phone the
+# letters are a quarter of their drawn size. Long lines wrap instead of shrinking the type.
+W = 1000
 BG = (13, 17, 23); BAR = (22, 27, 34); FG = (226, 232, 240); DIM = (132, 145, 165)
 RED = (240, 84, 88); AMBER = (236, 184, 76); GREEN = (112, 206, 154); ACC = (120, 170, 255)
-f = font("DejaVuSansMono.ttf", 19); fb = font("DejaVuSansMono-Bold.ttf", 19)
-fs = font("DejaVuSansMono.ttf", 15); fsb = font("DejaVuSansMono-Bold.ttf", 15)
-X, LH = 36, 27
+f = font("DejaVuSansMono.ttf", 26); fb = font("DejaVuSansMono-Bold.ttf", 26)
+fs = font("DejaVuSansMono.ttf", 18); fsb = font("DejaVuSansMono-Bold.ttf", 18)
+ft = font("DejaVuSansMono.ttf", 20); ftb = font("DejaVuSansMono-Bold.ttf", 20)
+X, LH, LAB, COLS, TOP, FOOT_H = 36, 36, 30, 59, 74, 104
 PLACEHOLDER = re.compile(r"\[[A-Z_]+_\d+\]")
 ORIGINAL = re.compile("|".join(re.escape(o) for o in ORIGINALS))
 
-def parts(line, pattern, colour, on=True):
-    """Splits a line into (text, colour, bold) runs; matches of `pattern` get `colour`."""
-    res, i = [], 0
+def rows(line, pattern, colour, on=True):
+    """Wraps a line to COLS and returns rows of (text, colour, bold) runs; matches of `pattern` get `colour`."""
+    hit = [False] * len(line)
     for m in pattern.finditer(line) if on else []:
-        if m.start() > i: res.append((line[i:m.start()], FG, False))
-        res.append((m.group(0), colour, True)); i = m.end()
-    if i < len(line): res.append((line[i:], FG, False))
-    return res
+        for k in range(m.start(), m.end()): hit[k] = True
+    res, start, indent = [], 0, ""
+    while True:
+        room = COLS - len(indent)
+        end = len(line) if len(line) - start <= room else start + room
+        if end < len(line):
+            cut = line.rfind(" ", start, end)
+            if cut > start: end = cut + 1
+        runs, k = [(indent, FG, False)] if indent else [], start
+        while k < end:
+            j = k
+            while j < end and hit[j] == hit[k]: j += 1
+            runs.append((line[k:j], colour if hit[k] else FG, hit[k])); k = j
+        res.append(runs)
+        if end >= len(line): return res
+        start, indent = end, "  "
 
+BEFORE_PLAIN = [r for l in before for r in rows(l, ORIGINAL, AMBER, False)]
+BEFORE_MARKED = [r for l in before for r in rows(l, ORIGINAL, AMBER)]
+AFTER_ROWS = [rows(l, PLACEHOLDER, GREEN) for l in after]  # kept per line: one masked line appears at a time
+REPLY_ROWS = rows(REPLY, PLACEHOLDER, GREEN)
+RESTORED_ROWS = rows(RESTORED, ORIGINAL, AMBER)
 CODE1 = "const { masked, map } = shield(notes);"
 CODE2 = "unshield(reply, map);"
-STEPS = ["1  Your text", "2  What the model receives", "3  The reply, restored on your side"]
-FOOT = "Fictional values · real library output · the same example is checked by the package tests"
-CLOSING = "Values the patterns do not recognise stay as they are. Review before you send."
+STEPS = ["1  Your text", "2  What the model sees", "3  Reply restored"]
+FOOT = "Fictional values · real library output · same text as in the README"
+CLOSING = "Unrecognised values stay as they are. Review before you send."
+Y_CODE1 = TOP + LAB + len(BEFORE_MARKED) * LH + 14
+Y_AFTER = Y_CODE1 + LH + 10
+Y_REPLY = Y_AFTER + LAB + sum(len(r) for r in AFTER_ROWS) * LH + 14
+H = Y_REPLY + LAB + (len(REPLY_ROWS) + 1 + len(RESTORED_ROWS)) * LH + 22 + FOOT_H
 
 def frame(n_before, marked, c1, n_after, reply, c2, restored, cursor, step, closing=False):
     im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im)
-    d.rectangle([0, 0, W, 44], fill=BAR)
+    d.rectangle([0, 0, W, 52], fill=BAR)
     for i, c in enumerate([RED, AMBER, GREEN]):
-        d.ellipse([20 + i * 24, 15, 34 + i * 24, 29], fill=c)
-    title = f"PromptAudit Shield {VERSION} · runs in your process · no network"
-    d.text(((W - d.textlength(title, font=fs)) / 2, 13), title, font=fs, fill=DIM)
-    y = 60
+        d.ellipse([22 + i * 26, 18, 38 + i * 26, 34], fill=c)
+    title = f"PromptAudit Shield {VERSION} · in your process · no network"
+    d.text(((W - d.textlength(title, font=fs)) / 2 + 30, 16), title, font=fs, fill=DIM)
+    y = TOP
     def label(txt):
         nonlocal y
-        d.text((X, y), txt, font=fs, fill=DIM); y += 24
+        d.text((X, y), txt, font=fs, fill=DIM); y += LAB
     def line(runs):
         nonlocal y
         x = X
@@ -97,57 +121,57 @@ def frame(n_before, marked, c1, n_after, reply, c2, restored, cursor, step, clos
         y += LH
     def code(txt, cur):
         nonlocal y
-        d.text((X, y), ">", font=fb, fill=ACC); d.text((X + 24, y), txt, font=f, fill=ACC)
+        d.text((X, y), ">", font=fb, fill=ACC); d.text((X + 30, y), txt, font=f, fill=ACC)
         if cur:
-            w = d.textlength(txt, font=f); d.rectangle([X + 27 + w, y + 2, X + 38 + w, y + 23], fill=FG)
+            w = d.textlength(txt, font=f); d.rectangle([X + 34 + w, y + 3, X + 48 + w, y + 31], fill=FG)
         y += LH
-    label("notes  (your text, it stays in your program)")
-    for l in before[:n_before]: line(parts(l, ORIGINAL, AMBER, marked))
-    y = 60 + 24 + len(before) * LH + 12
-    if c1 is not None:
-        code(c1, cursor == 1)
+    label("notes: your text, it stays in your program")
+    for r in (BEFORE_MARKED if marked else BEFORE_PLAIN)[:n_before]: line(r)
+    y = Y_CODE1
+    if c1 is not None: code(c1, cursor == 1)
+    y = Y_AFTER
     if n_after:
-        y += 6; label("masked  (this is all the model receives)")
-        for l in after[:n_after]: line(parts(l, PLACEHOLDER, GREEN))
-    y = 60 + 24 + len(before) * LH + 12 + LH + 6 + 24 + len(after) * LH + 12
+        label("masked: this is all the model receives")
+        for group in AFTER_ROWS[:n_after]:
+            for r in group: line(r)
+    y = Y_REPLY
     if reply:
-        label("reply from the model, then restored on your side")
-        line(parts(REPLY, PLACEHOLDER, GREEN))
-    if c2 is not None:
-        code(c2, cursor == 2)
+        label("the model's reply, restored on your side")
+        for r in REPLY_ROWS: line(r)
+    if c2 is not None: code(c2, cursor == 2)
     if restored:
-        line(parts(RESTORED, ORIGINAL, AMBER))
-    d.rectangle([0, H - 84, W, H], fill=BAR)
+        for r in RESTORED_ROWS: line(r)
+    d.rectangle([0, H - FOOT_H, W, H], fill=BAR)
     x = X
     for i, lab in enumerate(STEPS):
         active = i == step
-        d.text((x, H - 72), lab, font=fsb if active else fs, fill=FG if active else DIM)
-        w = d.textlength(lab, font=fsb if active else fs)
-        if active: d.rectangle([x, H - 50, x + w, H - 48], fill=ACC)
-        x += w + 44
-    d.text((X, H - 32), CLOSING if closing else FOOT, font=fsb if closing else fs, fill=FG if closing else DIM)
+        d.text((x, H - FOOT_H + 16), lab, font=ftb if active else ft, fill=FG if active else DIM)
+        w = d.textlength(lab, font=ftb if active else ft)
+        if active: d.rectangle([x, H - FOOT_H + 44, x + w, H - FOOT_H + 47], fill=ACC)
+        x += w + 40
+    d.text((X, H - 38), CLOSING if closing else FOOT, font=fsb if closing else fs, fill=FG if closing else DIM)
     return im
 
 frames, dur = [], []
 def add(im, ms): frames.append(im); dur.append(ms)
 def typed(cmd): return [cmd[:i] for i in range(3, len(cmd), 3)] + [cmd]
 
-N = len(before)
-full = frame(N, True, CODE1, N, True, CODE2, True, -1, 2, True)
+NB, N = len(BEFORE_MARKED), len(AFTER_ROWS)
+full = frame(NB, True, CODE1, N, True, CODE2, True, -1, 2, True)
 add(full, 4500)  # first frame is the complete result, so a paused player still shows the example
-for n in range(1, N + 1): add(frame(n, False, None, 0, False, None, False, -1, 0), 350)
-add(frame(N, False, None, 0, False, None, False, -1, 0), 1200)
-add(frame(N, True, None, 0, False, None, False, -1, 0), 2400)
-add(frame(N, True, "", 0, False, None, False, 1, 1), 400)
-for t in typed(CODE1): add(frame(N, True, t, 0, False, None, False, 1, 1), 55)
-add(frame(N, True, CODE1, 0, False, None, False, 1, 1), 400)
-for n in range(1, N + 1): add(frame(N, True, CODE1, n, False, None, False, -1, 1), 550)
-add(frame(N, True, CODE1, N, False, None, False, -1, 1), 2600)
-add(frame(N, True, CODE1, N, True, None, False, -1, 2), 2200)
-add(frame(N, True, CODE1, N, True, "", False, 2, 2), 400)
-for t in typed(CODE2): add(frame(N, True, CODE1, N, True, t, False, 2, 2), 55)
-add(frame(N, True, CODE1, N, True, CODE2, False, 2, 2), 400)
-add(frame(N, True, CODE1, N, True, CODE2, True, -1, 2), 2400)
+for n in range(1, NB + 1): add(frame(n, False, None, 0, False, None, False, -1, 0), 260)
+add(frame(NB, False, None, 0, False, None, False, -1, 0), 1200)
+add(frame(NB, True, None, 0, False, None, False, -1, 0), 2400)
+add(frame(NB, True, "", 0, False, None, False, 1, 1), 400)
+for t in typed(CODE1): add(frame(NB, True, t, 0, False, None, False, 1, 1), 55)
+add(frame(NB, True, CODE1, 0, False, None, False, 1, 1), 400)
+for n in range(1, N + 1): add(frame(NB, True, CODE1, n, False, None, False, -1, 1), 550)
+add(frame(NB, True, CODE1, N, False, None, False, -1, 1), 2600)
+add(frame(NB, True, CODE1, N, True, None, False, -1, 2), 2200)
+add(frame(NB, True, CODE1, N, True, "", False, 2, 2), 400)
+for t in typed(CODE2): add(frame(NB, True, CODE1, N, True, t, False, 2, 2), 55)
+add(frame(NB, True, CODE1, N, True, CODE2, False, 2, 2), 400)
+add(frame(NB, True, CODE1, N, True, CODE2, True, -1, 2), 2400)
 add(full, 6000)
 
 palette = full.quantize(colors=48, dither=Image.Dither.NONE)
@@ -157,4 +181,4 @@ q[0].save(target, save_all=True, append_images=q[1:], duration=dur, loop=0, opti
 if "--stills" in sys.argv:
     full.save(os.path.join(tempfile.gettempdir(), "shield-demo-last.png"))
     frames[len(frames) // 3].save(os.path.join(tempfile.gettempdir(), "shield-demo-mid.png"))
-print(f"{len(frames)} frames · {sum(dur) / 1000:.1f} s · {os.path.getsize(target)} bytes · {target}")
+print(f"{W}x{H} · {len(frames)} frames · {sum(dur) / 1000:.1f} s · {os.path.getsize(target)} bytes · {target}")
