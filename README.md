@@ -10,6 +10,11 @@
 
 An open-source TypeScript library. It runs in your process, has zero runtime dependencies and opens no network connections.
 
+![Animated example: five lines with a name, an email address, a phone number, an IBAN, a card number, a database URL and an API key are passed to shield and come back with placeholders such as NAME_1 and SECRET_1; a model reply that uses the placeholders is restored with unshield.](https://raw.githubusercontent.com/PromptAudit-SaaS/shield/main/assets/demo.gif)
+
+*Drawn from a real run of the library on the fictional example below (`scripts/render-demo.py`). The same text is printed in [See it work](#see-it-work).*
+
+
 `@promptaudit/shield` · MIT · TypeScript types included · ESM and CommonJS · on [npm](https://www.npmjs.com/package/@promptaudit/shield) · [release status](#release-status)
 
 [LangChain local example](https://github.com/PromptAudit-SaaS/shield/tree/main/examples) · [Open source and organisational requirements](#open-source-and-the-promptaudit-platform)
