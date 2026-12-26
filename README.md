@@ -331,6 +331,8 @@ IBAN (Mod-97); cards (Luhn plus supported prefixes); US SSN structural rules; AB
 
 Versions reach npm only through a GitHub release whose tag equals the version in `package.json`; the publish workflow runs the type check, the tests, the build, a dependency audit and a check of the actual package contents first. `npm view @promptaudit/shield version` shows what is live. `shieldJson` is part of 0.2.0; earlier versions do not have it. 0.2.1 adds masking of quoted `.env` values that continue over several lines.
 
+0.2.3 fixes restoration collisions with existing placeholders, detects valid card numbers beside separated list numbers and masks complete Unicode email addresses. This does not add new detector categories or a completeness guarantee.
+
 0.2.0 also corrects the shipped type declarations: up to 0.1.2, TypeScript projects using `moduleResolution` `node16` or `nodenext` received every exported type as `any` without an error. Runtime behaviour was not affected.
 
 Provider SDK tests use local fixtures, not real model calls. An independent security review has not been carried out. Open acceptance work is tracked in the repository's [issues](https://github.com/PromptAudit-SaaS/shield/issues).
