@@ -30,7 +30,7 @@
     "prepublishOnly": "bun run build && bun test src"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "1.17.0",
+    "@anthropic-ai/sdk": "1.25.0",
     "openai": "7.77.0",
     "bun-types": "1.4.5",
     "@types/node": "26.6.12"
