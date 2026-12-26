@@ -65,7 +65,7 @@ var DEFAULT_DETECTORS = [
   { category: "API_KEY", pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/g },
   { category: "API_KEY", pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}/g },
   { category: "API_KEY", pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/g },
-  { category: "EMAIL", pattern: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
+  { category: "EMAIL", pattern: /(?<![\p{L}\p{M}\p{N}._%+-])[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}.-]+\.[\p{L}\p{M}]{2,}(?![\p{L}\p{M}\p{N}_-])/gu },
   { category: "IBAN", pattern: /\b[A-Z]{2}[ \t-]*\d{2}(?:[ \t-]*[0-9A-Z]){11,30}\b/g, validate: isValidIban },
   { category: "CREDIT_CARD", pattern: /(?<![\d-])\d(?:[ \t-]?\d){12,18}(?![\d-])/g, validate: isCardNumber },
   { category: "US_SSN", pattern: /(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])/g, validate: isValidSsn },
@@ -73,6 +73,33 @@ var DEFAULT_DETECTORS = [
   { category: "PHONE", pattern: /(?<![\w+])\+\d{1,3}(?:[ \t.-]?\(?\d{1,4}\)?){2,5}\d(?!\d)/g },
   { category: "NAME", pattern: /(?<=\b(?:Mr|Mrs|Ms|Dr|Prof)\.?[ \t]+|\bMiss[ \t]+)[A-Z][a-z'-]+(?:[ \t]+[A-Z][a-z'-]+)?/g }
 ];
+function replaceDetector(text, detector, replace) {
+  if (detector !== DEFAULT_DETECTORS.find((d) => d.category === "CREDIT_CARD")) {
+    return text.replace(new RegExp(detector.pattern.source, detector.pattern.flags), (value) => detector.validate && !detector.validate(value) ? value : replace(value));
+  }
+  let out = "", cursor = 0;
+  for (const start of text.matchAll(/(?<![\d-])(?=\d)/g)) {
+    if (start.index < cursor)
+      continue;
+    let end = start.index;
+    const candidates = [];
+    for (let digits = 0;digits < 19; digits++) {
+      if (digits > 0 && /[ \t-]/.test(text[end] ?? ""))
+        end++;
+      if (!/\d/.test(text[end] ?? ""))
+        break;
+      end++;
+      if (digits >= 12 && !/[\d-]/.test(text[end] ?? ""))
+        candidates.push(text.slice(start.index, end));
+    }
+    const card = candidates.reverse().find(isCardNumber);
+    if (card === undefined)
+      continue;
+    out += text.slice(cursor, start.index) + replace(card);
+    cursor = start.index + card.length;
+  }
+  return out + text.slice(cursor);
+}
 function normalize(text) {
   return text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248));
 }
@@ -81,16 +108,20 @@ function shield(text, detectors = DEFAULT_DETECTORS) {
   const map = new Map;
   const reverse = new Map;
   const counts = {};
+  const reserved = new Set(masked.match(/\[[A-Z_]+_\d+\]/g) ?? []);
+  const counters = {};
   for (const d of detectors) {
-    masked = masked.replace(new RegExp(d.pattern.source, d.pattern.flags), (m) => {
-      if (d.validate && !d.validate(m))
-        return m;
+    masked = replaceDetector(masked, d, (m) => {
       const known = reverse.get(m);
       if (known)
         return known;
-      const n = (counts[d.category] ?? 0) + 1;
-      counts[d.category] = n;
-      const ph = `[${d.category}_${n}]`;
+      let n = counters[d.category] ?? 0;
+      let ph;
+      do {
+        ph = `[${d.category}_${++n}]`;
+      } while (reserved.has(ph));
+      counters[d.category] = n;
+      counts[d.category] = (counts[d.category] ?? 0) + 1;
       map.set(ph, m);
       reverse.set(m, ph);
       return ph;
@@ -403,7 +434,7 @@ function createMaskSession(reservedTexts, options = {}) {
       if (masked.length > 1048576)
         throw new RangeError("Text limit exceeded.");
       for (const d of options.detectors ?? DEFAULT_DETECTORS) {
-        masked = masked.replace(new RegExp(d.pattern.source, d.pattern.flags), (value) => d.validate && !d.validate(value) ? value : token(value, d.category));
+        masked = replaceDetector(masked, d, (value) => token(value, d.category));
       }
       masked = masked.split(/(\[[A-Z_]+_\d+\])/g).map((segment) => {
         if (/^\[[A-Z_]+_\d+\]$/.test(segment))
@@ -1111,6 +1142,7 @@ export {
   isValidLuhn,
   isValidSsn,
   normalize,
+  replaceDetector,
   shield2 as shield,
   shieldJson,
   shieldMessages,
